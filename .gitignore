@@ -1,2 +1,3 @@
 venv
-passwd.py
+variables.py
+__pycache__
