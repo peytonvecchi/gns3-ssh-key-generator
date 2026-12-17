@@ -1,44 +1,37 @@
 #!/usr/bin/env python3
 
-import netmiko
+from concurrent.futures import ThreadPoolExecutor
+from netmiko import ConnectHandler
 import requests
-from variables import password, base_url, project_id
+import time
+from variables import port, username, password, cisco_username, cisco_password, project_id
 
 def main():
+    url = f"http://localhost:{port}/v2/projects/{project_id}/nodes"
+    credentials = (username, password)
 
-    url = f"{base_url}/v2/projects/{project_id}/nodes"
-
-    response = requests.get(url, auth=("admin", password))
-
+    response = requests.get(url=url, auth=credentials)
     response.raise_for_status()
-
     nodes = response.json()
 
-    for node in nodes:
-        if node["node_type"] == "iou":
-            print(node["name"])
-            node_host = node["console_host"]
-            node_port = node["console"]
-            break
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        list(executor.map(set_ssh_keys, nodes))
 
-    router = {
-        "device_type":"cisco_ios_telnet",
-        "host":node_host,
-        "port":node_port,
-        "username":"admin",
-        "password":"cisco1"
-        }
-
-    connection = netmiko.ConnectHandler(**router)
-
-    print("Connected to R1!")
-
-    output = connection.send_command("show version")
-    print(output)
-
-    connection.disconnect()
-
-
+def set_ssh_keys(node):
+    print(f"Creating SSH key for {node["name"]}...")
+    device = {
+        "device_type": "cisco_ios_telnet",
+        "host": "127.0.0.1",
+        "username": cisco_username,
+        "password": cisco_password,
+        "port": int(node["console"])
+    }
+    with ConnectHandler(**device) as conn:
+        conn.enable()
+        conn.send_command("crypto key generate rsa")
+        time.sleep(1)
+        conn.send_command("4096")
+    print(f"SSH key created for {node["name"]}")
 
 if __name__ == "__main__":
     main()
